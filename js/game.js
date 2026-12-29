@@ -251,6 +251,7 @@
         }
         acc += d;
       }
+      this.pathLen = acc;
       this.samples = arr;
     }
     tailPoint() { return this.trail.length ? this.trail[this.trail.length - 1] : this; }
@@ -315,6 +316,8 @@
       this.comboTimer = 0;
       this.hudTimer = 0;
       this.orbSprites = new Map();
+      this.skinTextures = new Map();
+      this.loadSkinTextures();
       this.deathPos = { x: 0, y: 0 };
       this.finalScore = 0;
       this.finalRank = 1;
@@ -352,6 +355,10 @@
         b.setAttribute('role', 'radio');
         b.style.setProperty('--light', p.light); b.style.setProperty('--base', p.base);
         b.style.setProperty('--dark', p.dark); b.style.setProperty('--glow', p.glow);
+        // Live jewel-scale thumbnails from the same SDXL skin tiles now used on the snakes.
+        b.style.backgroundImage = `url("assets/skins/skin-${id}-tile.webp")`;
+        b.style.backgroundSize = '430% 430%';
+        b.style.backgroundPosition = '50% 44%';
         this.dom.skinList.appendChild(b);
         return b;
       });
@@ -1262,109 +1269,229 @@
       }
     }
 
-    drawSnake(ctx, s, time) {
+    /* ---------------------------------------------------------------------- */
+    /* 琉璃宝玉蛇 · in-game snake art refresh                                  */
+    /* Local SDXL jewel-scale texture, palette-matched seamless tiles,        */
+    /* glazed rim lighting, tapered tail and a more expressive face.            */
+    /* ---------------------------------------------------------------------- */
+    loadSkinTextures() {
+      for (const p of SNAKE_PALETTES) {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => this.skinTextures.set(p.id, img);
+        img.onerror = () => {};
+        img.src = `assets/skins/skin-${p.id}-tile.webp`;
+      }
+    }
+    skinPatternFor(ctx, s) {
+      const img = this.skinTextures.get(s.palette.id);
+      if (!img || !img.complete || !img.naturalWidth || typeof DOMMatrix === 'undefined') return null;
+      if (!s._skinPattern || s._skinPatternSrc !== img) {
+        s._skinPattern = ctx.createPattern(img, 'repeat');
+        s._skinPatternSrc = img;
+      }
+      if (!s._skinPattern) return null;
+      // Anchor the mirror-seamless gem tile to the head and let it turn with the snake.
+      const m = new DOMMatrix();
+      m.translateSelf(s.x, s.y);
+      m.rotateSelf(s.angle * 180 / Math.PI);
+      m.scaleSelf(0.78, 0.78);
+      m.translateSelf(-192, -192);
+      try { s._skinPattern.setTransform(m); } catch (_) { return null; }
+      return s._skinPattern;
+    }
+    drawJewelSnake(ctx, s, time) {
       if (!s.alive) return;
       const pts = s.trail;
       if (!pts || pts.length < 2) return;
       const r = s.radius, pal = s.palette;
       let alpha = 1;
-      if (s.invuln > 0) alpha = 0.6 + 0.4 * Math.sin(time * 17 + s.x * 0.011);
+      if (s.invuln > 0) alpha = 0.62 + 0.38 * Math.sin(time * 17 + s.x * 0.011);
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.lineJoin = 'round';
-      ctx.lineCap = 'round';
-      const path = new Path2D();
-      path.moveTo(pts[0].x, pts[0].y);
-      for (let i = 1; i < pts.length; i++) path.lineTo(pts[i].x, pts[i].y);
 
-      // coloured halo, dark outline, saturated rim
-      ctx.strokeStyle = rgba(pal.glow, s.boosting ? 0.36 : 0.17);
-      ctx.lineWidth = 2 * r + (s.boosting ? 22 : 15); ctx.stroke(path);
-      ctx.strokeStyle = 'rgba(2, 4, 20, 0.75)';
-      ctx.lineWidth = 2 * r + 6; ctx.stroke(path);
-      ctx.strokeStyle = pal.dark;
-      ctx.lineWidth = 2 * r + 2; ctx.stroke(path);
-      ctx.strokeStyle = pal.base;
-      ctx.lineWidth = 2 * r - 0.6; ctx.stroke(path);
-
-      // moving luminous bands along the jelly body
-      ctx.save();
-      ctx.setLineDash([r * 0.68, r * 1.47]);
-      ctx.lineDashOffset = -s.dashOffset;
-      ctx.lineCap = 'butt';
-      ctx.strokeStyle = rgba(pal.accent, 0.20);
-      ctx.lineWidth = 2 * r - 1.6; ctx.stroke(path);
-      ctx.restore();
-
-      // glossy top ridge
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = rgba(pal.light, 0.27); ctx.lineWidth = r * 0.86; ctx.stroke(path);
-      ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = r * 0.26; ctx.stroke(path);
-
-      // little candy-like glints along the back
-      for (let i = 1; i < s.samples.length; i += 2) {
-        const p = s.samples[i];
-        ctx.beginPath();
-        ctx.ellipse(p.x - r * 0.26, p.y - r * 0.3, r * 0.27, r * 0.145, -0.55, 0, TAU);
-        ctx.fillStyle = rgba(pal.light, 0.19); ctx.fill();
+      // Uniformly sample the centerline, then vary the local radius: a full
+      // glossy tube from the neck to the taper point, and an elegant pointed
+      // tail from there. Union-of-disks silhouettes avoid round-cap seams.
+      const total = Math.min(s.pathLen || s.length, s.length);
+      const taperLen = Math.min(total * 0.42, r * 7.7);
+      const bodyLimit = Math.max(r * 1.2, total - taperLen);
+      const radiusAt = (p) => r * (0.095 + 0.905 * Math.pow(1 - Math.min(1, p), 0.86));
+      const step = Math.max(2.05, r * 0.155);
+      const stamps = [{ x: pts[0].x, y: pts[0].y, rr: r }];
+      let dist = 0, next = step;
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 1e-5) continue;
+        while (next <= dist + d + 1e-4) {
+          const t = (next - dist) / d;
+          const prog = next <= bodyLimit ? 0 : clamp((next - bodyLimit) / Math.max(1, taperLen), 0, 1);
+          stamps.push({ x: a.x + dx * t, y: a.y + dy * t, rr: next <= bodyLimit ? r : radiusAt(prog) });
+          next += step;
+        }
+        dist += d;
       }
-      // subtle stripe at the very tail for a tapered visual finish
-      const tail = pts[pts.length - 1];
-      const tailGlow = ctx.createRadialGradient(tail.x, tail.y, 0, tail.x, tail.y, r * 1.3);
-      tailGlow.addColorStop(0, rgba(pal.glow, 0.32)); tailGlow.addColorStop(1, rgba(pal.glow, 0));
-      ctx.fillStyle = tailGlow; ctx.beginPath(); ctx.arc(tail.x, tail.y, r * 1.3, 0, TAU); ctx.fill();
+      const last = pts[pts.length - 1];
+      if (Math.hypot(last.x - stamps[stamps.length - 1].x, last.y - stamps[stamps.length - 1].y) > step * 0.22) {
+        stamps.push({ x: last.x, y: last.y, rr: radiusAt(1) });
+      }
 
-      // ---- Head ----
+      const disk = (path, x, y, rr) => { path.moveTo(x + rr, y); path.arc(x, y, rr, 0, TAU); };
+      const haloPath = new Path2D(), darkPath = new Path2D(), rimPath = new Path2D(), accentPath = new Path2D(), innerPath = new Path2D();
+      const haloExtra = s.boosting ? 11.5 : 8.0;
+      for (const st of stamps) {
+        const rr = st.rr;
+        disk(haloPath, st.x, st.y, rr + haloExtra);
+        disk(darkPath, st.x, st.y, rr + 3.6);
+        disk(rimPath, st.x, st.y, rr + 1.25);
+        disk(accentPath, st.x, st.y, rr + 0.2);
+        disk(innerPath, st.x, st.y, rr - 0.65);
+      }
+      // aura, ink outline, saturated rim, warm hairline rim, SDXL jewel scales inside
+      ctx.fillStyle = rgba(pal.glow, s.boosting ? 0.25 : 0.12); ctx.fill(haloPath);
+      ctx.fillStyle = 'rgba(2,4,20,0.88)'; ctx.fill(darkPath);
+      ctx.fillStyle = pal.dark; ctx.fill(rimPath);
+      ctx.fillStyle = rgba(pal.accent, 0.62); ctx.fill(accentPath);
+      const pattern = this.skinPatternFor(ctx, s);
+      ctx.fillStyle = pattern || pal.base;
+      ctx.fill(innerPath);
+
+      // Glazed dorsal highlight only over the full-width part of the body.
+      const ridgeLimit = Math.max(r * 1.1, bodyLimit - r * 0.75);
+      const ridge = new Path2D();
+      ridge.moveTo(pts[0].x, pts[0].y);
+      let racc = 0;
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+        if (racc + d >= ridgeLimit) {
+          const t = (ridgeLimit - racc) / Math.max(1e-6, d);
+          ridge.lineTo(a.x + dx * t, a.y + dy * t); break;
+        }
+        ridge.lineTo(b.x, b.y); racc += d;
+      }
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.strokeStyle = rgba(pal.light, 0.21); ctx.lineWidth = r * 0.56; ctx.stroke(ridge);
+      ctx.strokeStyle = 'rgba(255,255,255,0.105)'; ctx.lineWidth = r * 0.2; ctx.stroke(ridge);
+
+      // Drifting pearl glints along the back.
+      for (let i = 4; i < s.samples.length; i += 5) {
+        const q = s.samples[i];
+        const tw = Math.pow(0.5 + 0.5 * Math.sin(time * 2.3 + i * 0.9 + s.x * 0.01), 3);
+        if (tw < 0.22) continue;
+        this.drawSparkle(ctx, q.x - r * 0.22, q.y - r * 0.28, r * (0.14 + 0.11 * tw), time * 0.25 + i, '#ffffff', 0.5 * tw);
+      }
+      for (let i = 6; i < stamps.length; i += 7) {
+        const st = stamps[i];
+        if (st.rr < r * 0.36) continue;
+        ctx.beginPath(); ctx.ellipse(st.x - st.rr * 0.2, st.y - st.rr * 0.28, st.rr * 0.26, st.rr * 0.115, -0.55, 0, TAU);
+        ctx.fillStyle = rgba(pal.light, 0.15); ctx.fill();
+      }
+
+      // ---------------------------- expressive head ----------------------------
       ctx.save();
       ctx.translate(s.x, s.y);
       ctx.rotate(s.angle);
-      const halo = ctx.createRadialGradient(0, 0, r * 0.6, 0, 0, r * 2.45);
-      halo.addColorStop(0, rgba(pal.glow, s.boosting ? 0.4 : 0.24)); halo.addColorStop(1, rgba(pal.glow, 0));
-      ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, 0, r * 2.45, 0, TAU); ctx.fill();
-      const headR = r * (1.11 + Math.min(0.07, s.eatPulse * 0.07));
-      const hg = ctx.createRadialGradient(-r * 0.32, -r * 0.44, r * 0.1, 0, 0, headR * 1.14);
-      hg.addColorStop(0, pal.light); hg.addColorStop(0.42, pal.base); hg.addColorStop(1, pal.dark);
-      ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, 0, headR, 0, TAU); ctx.fill();
-      ctx.lineWidth = Math.max(2, r * 0.13); ctx.strokeStyle = rgba(pal.dark, 0.95); ctx.stroke();
+      const halo = ctx.createRadialGradient(0, 0, r * 0.55, 0, 0, r * 2.8);
+      halo.addColorStop(0, rgba(pal.glow, s.boosting ? 0.42 : 0.26));
+      halo.addColorStop(0.55, rgba(pal.glow, 0.10));
+      halo.addColorStop(1, rgba(pal.glow, 0));
+      ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, 0, r * 2.8, 0, TAU); ctx.fill();
 
-      ctx.fillStyle = 'rgba(255,255,255,0.25)';
-      ctx.beginPath(); ctx.ellipse(-r * 0.18, -r * 0.47, r * 0.43, r * 0.17, -0.16, 0, TAU); ctx.fill();
+      const bump = Math.min(0.065, s.eatPulse * 0.06);
+      const hw = r * (1.25 + bump), hh = r * (1.07 + bump);
+      const hg = ctx.createRadialGradient(-r * 0.28, -r * 0.5, r * 0.07, 0, 0, r * 1.58);
+      hg.addColorStop(0, pal.light); hg.addColorStop(0.24, pal.base);
+      hg.addColorStop(0.61, pal.dark); hg.addColorStop(1, '#03101d');
+      ctx.beginPath(); ctx.ellipse(0, 0, hw, hh, 0, 0, TAU);
+      ctx.fillStyle = hg; ctx.fill();
+      ctx.lineWidth = Math.max(2.3, r * 0.15); ctx.strokeStyle = 'rgba(2,6,22,0.95)'; ctx.stroke();
 
-      for (const side of [-1, 1]) {
-        const ex = r * 0.4, ey = side * r * 0.45;
-        ctx.beginPath(); ctx.ellipse(ex, ey, r * 0.36, r * 0.42, 0, 0, TAU);
-        ctx.fillStyle = '#fbfffd'; ctx.fill();
-        ctx.lineWidth = Math.max(1.2, r * 0.07); ctx.strokeStyle = rgba(pal.dark, 0.8); ctx.stroke();
-        ctx.beginPath(); ctx.arc(ex + r * 0.085, ey + side * r * 0.012, r * 0.25, 0, TAU);
-        ctx.fillStyle = '#4230c4'; ctx.fill();
-        ctx.beginPath(); ctx.arc(ex + r * 0.135, ey + side * r * 0.012, r * 0.145, 0, TAU);
-        ctx.fillStyle = '#0e0b2e'; ctx.fill();
-        ctx.beginPath(); ctx.arc(ex + r * 0.06, ey - r * 0.08, r * 0.07, 0, TAU);
-        ctx.fillStyle = 'rgba(255,255,255,0.96)'; ctx.fill();
-        ctx.beginPath(); ctx.arc(ex + r * 0.205, ey + r * 0.11, r * 0.035, 0, TAU);
-        ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fill();
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(0, 0, hw, hh, 0, 0, TAU); ctx.clip();
+      const sheen = ctx.createLinearGradient(0, -hh, 0, hh);
+      sheen.addColorStop(0, 'rgba(255,255,255,0.34)');
+      sheen.addColorStop(0.28, 'rgba(255,255,255,0.07)');
+      sheen.addColorStop(0.64, 'rgba(0,0,0,0)');
+      sheen.addColorStop(1, 'rgba(0,0,0,0.23)');
+      ctx.fillStyle = sheen; ctx.fillRect(-hw, -hh, hw * 2, hh * 2);
+      for (let i = 0; i < 5; i++) {
+        const px = -r * 0.82 + i * r * 0.16, py = -r * (0.46 - i * 0.035);
+        ctx.beginPath(); ctx.arc(px, py, r * 0.032, 0, TAU);
+        ctx.fillStyle = rgba(pal.light, 0.52 - i * 0.055); ctx.fill();
       }
-      // cheeky little smile
-      ctx.beginPath(); ctx.moveTo(r * 0.82, -r * 0.19); ctx.quadraticCurveTo(r * 1.025, 0, r * 0.82, r * 0.19);
-      ctx.strokeStyle = rgba(pal.dark, 0.77); ctx.lineWidth = Math.max(1.5, r * 0.09); ctx.lineCap = 'round'; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(r * 0.9, -r * 0.085); ctx.quadraticCurveTo(r * 0.97, -r * 0.015, r * 0.9, r * 0.06);
-      ctx.strokeStyle = rgba(pal.light, 0.55); ctx.lineWidth = Math.max(1, r * 0.04); ctx.stroke();
+      ctx.restore();
+      ctx.beginPath(); ctx.ellipse(-r * 0.18, -r * 0.56, r * 0.45, r * 0.17, -0.14, 0, TAU);
+      ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fill();
+
+      // golden jewel crest, echoing the crowned mascot icon
+      const gx = -r * 0.38, gs = r * 0.27;
+      ctx.save();
+      ctx.shadowColor = pal.accent; ctx.shadowBlur = r * 1.05;
+      const gg = ctx.createLinearGradient(gx - gs, -gs, gx + gs, gs);
+      gg.addColorStop(0, '#fffbe0'); gg.addColorStop(0.45, pal.accent); gg.addColorStop(1, pal.light);
+      ctx.beginPath(); ctx.moveTo(gx + gs, 0); ctx.lineTo(gx, gs * 0.72); ctx.lineTo(gx - gs, 0); ctx.lineTo(gx, -gs * 0.72); ctx.closePath();
+      ctx.fillStyle = gg; ctx.fill();
+      ctx.shadowBlur = 0; ctx.lineWidth = Math.max(1.2, r * 0.06); ctx.strokeStyle = rgba(pal.dark, 0.8); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(gx + gs * 0.34, -gs * 0.05); ctx.lineTo(gx - gs * 0.08, gs * 0.28); ctx.lineTo(gx - gs * 0.1, -gs * 0.08); ctx.lineTo(gx + gs * 0.05, -gs * 0.3); ctx.closePath();
+      ctx.fillStyle = 'rgba(255,255,255,0.58)'; ctx.fill();
+      ctx.restore();
+      for (const side of [-1, 1]) {
+        ctx.beginPath(); ctx.arc(gx - r * 0.30, side * r * 0.075, r * 0.046, 0, TAU);
+        ctx.fillStyle = rgba(pal.accent, 0.82); ctx.fill();
+      }
+      for (const side of [-1, 1]) {
+        ctx.beginPath(); ctx.ellipse(r * 0.26, side * r * 0.83, r * 0.23, r * 0.12, 0, 0, TAU);
+        ctx.fillStyle = rgba(pal.accent, 0.24); ctx.fill();
+      }
+
+      // luminous violet jewel eyes with a slit pupil and double catchlights
+      for (const side of [-1, 1]) {
+        const ex = r * 0.37, ey = side * r * 0.47;
+        ctx.beginPath(); ctx.ellipse(ex, ey, r * 0.38, r * 0.485, 0, 0, TAU);
+        ctx.fillStyle = '#f8fffc'; ctx.fill();
+        ctx.lineWidth = Math.max(1.6, r * 0.085); ctx.strokeStyle = rgba(pal.dark, 0.94); ctx.stroke();
+        const ix = ex + r * 0.10, iy = ey + side * r * 0.012;
+        const ig = ctx.createRadialGradient(ix - r * 0.07, iy - r * 0.09, r * 0.02, ix, iy, r * 0.27);
+        ig.addColorStop(0, '#f8f2ff'); ig.addColorStop(0.25, '#c6b0ff');
+        ig.addColorStop(0.54, '#7958ff'); ig.addColorStop(0.84, '#3b269d'); ig.addColorStop(1, '#130b38');
+        ctx.beginPath(); ctx.arc(ix, iy, r * 0.265, 0, TAU); ctx.fillStyle = ig; ctx.fill();
+        ctx.lineWidth = Math.max(1, r * 0.04); ctx.strokeStyle = 'rgba(10,9,40,0.6)'; ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(ix + r * 0.052, iy, r * 0.092, r * 0.178, 0, 0, TAU);
+        ctx.fillStyle = '#0d0828'; ctx.fill();
+        ctx.beginPath(); ctx.arc(ix - r * 0.065, iy - r * 0.095, r * 0.076, 0, TAU);
+        ctx.fillStyle = 'rgba(255,255,255,0.98)'; ctx.fill();
+        ctx.beginPath(); ctx.arc(ix + r * 0.10, iy + r * 0.098, r * 0.035, 0, TAU);
+        ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.fill();
+        ctx.beginPath(); ctx.ellipse(ex, ey, r * 0.37, r * 0.475, 0, Math.PI * 1.12, Math.PI * 1.9);
+        ctx.strokeStyle = rgba(pal.light, 0.4); ctx.lineWidth = Math.max(1, r * 0.035); ctx.stroke();
+      }
+      for (const side of [-1, 1]) {
+        ctx.save(); ctx.translate(r * 0.99, side * r * 0.22); ctx.rotate(side * 0.38);
+        ctx.beginPath(); ctx.ellipse(0, 0, r * 0.06, r * 0.032, 0, 0, TAU);
+        ctx.fillStyle = rgba(pal.dark, 0.78); ctx.fill(); ctx.restore();
+      }
+      ctx.beginPath(); ctx.moveTo(r * 0.82, -r * 0.21); ctx.quadraticCurveTo(r * 1.035, -r * 0.02, r * 0.82, r * 0.21);
+      ctx.strokeStyle = rgba(pal.dark, 0.83); ctx.lineWidth = Math.max(1.6, r * 0.094); ctx.lineCap = 'round'; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(r * 0.88, -r * 0.085); ctx.quadraticCurveTo(r * 0.945, -r * 0.022, r * 0.88, r * 0.065);
+      ctx.strokeStyle = rgba(pal.light, 0.45); ctx.lineWidth = Math.max(1, r * 0.04); ctx.stroke();
       ctx.restore();
 
-      // ---- floating name tag ----
-      const topY = s.y - r * 1.11;
+      const topY = s.y - r * 1.13;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       if (s.isPlayer) {
         ctx.font = `800 13px ${FONT_CANVAS}`;
         const w = Math.max(30, ctx.measureText(s.name).width + 20), h = 23;
-        roundedRectPath(ctx, s.x - w / 2, topY - 37, w, h, 11.5);
+        roundedRectPath(ctx, s.x - w / 2, topY - 38, w, h, 11.5);
         ctx.fillStyle = 'rgba(5, 11, 34, 0.76)'; ctx.fill();
         ctx.lineWidth = 1.4; ctx.strokeStyle = rgba(pal.glow, 0.62); ctx.stroke();
-        ctx.fillStyle = pal.light; ctx.fillText(s.name, s.x, topY - 25);
+        ctx.fillStyle = pal.light; ctx.fillText(s.name, s.x, topY - 26);
       } else {
         ctx.font = `600 12px ${FONT_CANVAS}`;
         ctx.fillStyle = rgba(pal.light, 0.83);
-        ctx.fillText(s.name, s.x, topY - 17);
+        ctx.fillText(s.name, s.x, topY - 18);
       }
       ctx.restore();
     }
@@ -1474,8 +1601,8 @@
       this.drawOrbs(ctx, this.time);
       // draw small / behind snakes first, then the player on top
       const others = this.snakes.filter((s) => s.alive && !s.isPlayer).sort((a, b) => a.score - b.score);
-      for (const s of others) this.drawSnake(ctx, s, this.time);
-      if (this.player.alive) this.drawSnake(ctx, this.player, this.time);
+      for (const s of others) this.drawJewelSnake(ctx, s, this.time);
+      if (this.player.alive) this.drawJewelSnake(ctx, this.player, this.time);
       this.drawParticles(ctx);
       this.drawFloaters(ctx);
       ctx.restore();
