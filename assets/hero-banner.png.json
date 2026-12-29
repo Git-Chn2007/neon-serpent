@@ -1,0 +1,153 @@
+{
+  "plugin": "dsh-comfyui-image",
+  "pluginVersion": "0.1.0",
+  "createdAt": "2026-12-29T04:18:48.106Z",
+  "mode": "text2img",
+  "modeInferred": false,
+  "prompt": "vibrant mobile arcade game key art, a giant adorable glossy emerald green snake with big sparkling golden eyes and mint jelly scales gliding through a magical cosmic candy garden, trails of cyan and gold light, floating glowing jelly orbs and star candy, colorful rival snakes in the distance, deep indigo nebula with magenta and teal aurora, dynamic diagonal composition, premium casual game splash illustration, rich luminous colors, crisp glossy 3D render, highly detailed, no text, no logo, no UI",
+  "negativePrompt": "text, letters, typography, logo, watermark, UI, frame, blurry, lowres, scary, ugly, realistic photo, extra heads, deformed, cropped",
+  "seed": 2026122901,
+  "width": 1344,
+  "height": 768,
+  "steps": 28,
+  "cfgScale": 6,
+  "strength": 0.6,
+  "checkpoint": "sd_xl_base_1.0.safetensors",
+  "samplerName": "dpmpp_2m",
+  "scheduler": "karras",
+  "inputs": {},
+  "comfy": {
+    "url": "http://127.0.0.1:8188",
+    "promptId": "ad6eb3f6-62ce-44e9-9346-6c4fac6c7663",
+    "image": {
+      "filename": "game-art_00002_.png",
+      "subfolder": "GameArtStudio",
+      "type": "output"
+    },
+    "filenamePrefix": "dsh-comfyui-image/20261229-121740-2026122901"
+  },
+  "durationMs": 67287,
+  "outputFile": "D:\\GameArtStudio\\games\\neon-serpent\\assets\\hero-banner.png",
+  "notes": [
+    "本次使用 extra_options.workflow_path 指定的自定义工作流。"
+  ],
+  "extra": {
+    "workflow_path": "D:\\GameArtStudio\\workflows\\sdxl-game-art.json"
+  },
+  "workflow": {
+    "1": {
+      "class_type": "CheckpointLoaderSimple",
+      "inputs": {
+        "ckpt_name": "sd_xl_base_1.0.safetensors"
+      },
+      "_meta": {
+        "title": "SDXL base checkpoint"
+      }
+    },
+    "3": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "text": "vibrant mobile arcade game key art, a giant adorable glossy emerald green snake with big sparkling golden eyes and mint jelly scales gliding through a magical cosmic candy garden, trails of cyan and gold light, floating glowing jelly orbs and star candy, colorful rival snakes in the distance, deep indigo nebula with magenta and teal aurora, dynamic diagonal composition, premium casual game splash illustration, rich luminous colors, crisp glossy 3D render, highly detailed, no text, no logo, no UI",
+        "clip": [
+          "1",
+          1
+        ]
+      },
+      "_meta": {
+        "title": "Game art prompt"
+      }
+    },
+    "4": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "text": "text, letters, typography, logo, watermark, UI, frame, blurry, lowres, scary, ugly, realistic photo, extra heads, deformed, cropped",
+        "clip": [
+          "1",
+          1
+        ]
+      },
+      "_meta": {
+        "title": "Negative prompt"
+      }
+    },
+    "5": {
+      "class_type": "EmptyLatentImage",
+      "inputs": {
+        "width": 1344,
+        "height": 768,
+        "batch_size": 1
+      },
+      "_meta": {
+        "title": "Canvas size"
+      }
+    },
+    "6": {
+      "class_type": "KSampler",
+      "inputs": {
+        "model": [
+          "1",
+          0
+        ],
+        "positive": [
+          "3",
+          0
+        ],
+        "negative": [
+          "4",
+          0
+        ],
+        "latent_image": [
+          "5",
+          0
+        ],
+        "seed": 2026122901,
+        "steps": 28,
+        "cfg": 6,
+        "sampler_name": "dpmpp_2m",
+        "scheduler": "karras",
+        "denoise": 1
+      },
+      "_meta": {
+        "title": "Sample"
+      }
+    },
+    "7": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "sdxl_vae.safetensors"
+      },
+      "_meta": {
+        "title": "FP16-fixed SDXL VAE"
+      }
+    },
+    "8": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "6",
+          0
+        ],
+        "vae": [
+          "7",
+          0
+        ]
+      },
+      "_meta": {
+        "title": "Decode"
+      }
+    },
+    "9": {
+      "class_type": "SaveImage",
+      "inputs": {
+        "images": [
+          "8",
+          0
+        ],
+        "filename_prefix": "GameArtStudio/game-art"
+      },
+      "_meta": {
+        "title": "Save game art"
+      }
+    }
+  }
+}
