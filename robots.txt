@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://git-chn2007.github.io/neon-serpent/sitemap.xml
