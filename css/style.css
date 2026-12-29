@@ -810,3 +810,30 @@ body.is-playing #gameCanvas { cursor: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* Free deed.page mirror keeps its "Published with" disclosure, but moves the two
+   small links to the bottom-centre gap so they never cover the boost button.
+   These selectors do nothing on GitHub Pages. */
+a[data-deed-badge] {
+  left: 50% !important;
+  right: auto !important;
+  bottom: 3px !important;
+  transform: translateX(-50%) !important;
+  opacity: 0.72 !important;
+  z-index: 9 !important;
+}
+a[data-deed-report] {
+  left: calc(50% + 86px) !important;
+  right: auto !important;
+  bottom: 4px !important;
+  opacity: 0.66 !important;
+  z-index: 9 !important;
+}
+@media (max-width: 760px) {
+  a[data-deed-badge] { bottom: 2px !important; }
+  a[data-deed-report] {
+    left: 50% !important;
+    bottom: 25px !important;
+    transform: translateX(-50%) !important;
+  }
+}
