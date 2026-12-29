@@ -1,0 +1,153 @@
+{
+  "plugin": "dsh-comfyui-image",
+  "pluginVersion": "0.1.0",
+  "createdAt": "2026-12-29T05:11:53.549Z",
+  "mode": "text2img",
+  "modeInferred": false,
+  "prompt": "seamless tileable texture, top-down macro of overlapping glossy jelly scales, plump rounded teardrop scales like glazed porcelain candy, luminous mint green, turquoise and creamy gold highlights, deep teal shadow gaps, clean stylized 3D mobile game art, soft studio lighting, uniform ornate pattern fills the entire frame, no text",
+  "negativePrompt": "snake head, eyes, entire snake, animal, background, border, frame, text, watermark, logo, blurry, low quality, photorealistic, sharp thorns, splatter, noisy",
+  "seed": 2026122912,
+  "width": 1024,
+  "height": 1024,
+  "steps": 28,
+  "cfgScale": 6,
+  "strength": 0.6,
+  "checkpoint": "sd_xl_base_1.0.safetensors",
+  "samplerName": "dpmpp_2m",
+  "scheduler": "karras",
+  "inputs": {},
+  "comfy": {
+    "url": "http://127.0.0.1:8188",
+    "promptId": "e32955fc-b828-4fb0-a497-454b6d18958e",
+    "image": {
+      "filename": "game-art_00005_.png",
+      "subfolder": "GameArtStudio",
+      "type": "output"
+    },
+    "filenamePrefix": "dsh-comfyui-image/20261229-131113-2026122912"
+  },
+  "durationMs": 40361,
+  "outputFile": "D:\\GameArtStudio\\games\\neon-serpent\\art-refresh\\skin-texture-round-v2.png",
+  "notes": [
+    "本次使用 extra_options.workflow_path 指定的自定义工作流。"
+  ],
+  "extra": {
+    "workflow_path": "D:\\GameArtStudio\\workflows\\sdxl-game-art.json"
+  },
+  "workflow": {
+    "1": {
+      "class_type": "CheckpointLoaderSimple",
+      "inputs": {
+        "ckpt_name": "sd_xl_base_1.0.safetensors"
+      },
+      "_meta": {
+        "title": "SDXL base checkpoint"
+      }
+    },
+    "3": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "text": "seamless tileable texture, top-down macro of overlapping glossy jelly scales, plump rounded teardrop scales like glazed porcelain candy, luminous mint green, turquoise and creamy gold highlights, deep teal shadow gaps, clean stylized 3D mobile game art, soft studio lighting, uniform ornate pattern fills the entire frame, no text",
+        "clip": [
+          "1",
+          1
+        ]
+      },
+      "_meta": {
+        "title": "Game art prompt"
+      }
+    },
+    "4": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "text": "snake head, eyes, entire snake, animal, background, border, frame, text, watermark, logo, blurry, low quality, photorealistic, sharp thorns, splatter, noisy",
+        "clip": [
+          "1",
+          1
+        ]
+      },
+      "_meta": {
+        "title": "Negative prompt"
+      }
+    },
+    "5": {
+      "class_type": "EmptyLatentImage",
+      "inputs": {
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
+      },
+      "_meta": {
+        "title": "Canvas size"
+      }
+    },
+    "6": {
+      "class_type": "KSampler",
+      "inputs": {
+        "model": [
+          "1",
+          0
+        ],
+        "positive": [
+          "3",
+          0
+        ],
+        "negative": [
+          "4",
+          0
+        ],
+        "latent_image": [
+          "5",
+          0
+        ],
+        "seed": 2026122912,
+        "steps": 28,
+        "cfg": 6,
+        "sampler_name": "dpmpp_2m",
+        "scheduler": "karras",
+        "denoise": 1
+      },
+      "_meta": {
+        "title": "Sample"
+      }
+    },
+    "7": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "sdxl_vae.safetensors"
+      },
+      "_meta": {
+        "title": "FP16-fixed SDXL VAE"
+      }
+    },
+    "8": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "6",
+          0
+        ],
+        "vae": [
+          "7",
+          0
+        ]
+      },
+      "_meta": {
+        "title": "Decode"
+      }
+    },
+    "9": {
+      "class_type": "SaveImage",
+      "inputs": {
+        "images": [
+          "8",
+          0
+        ],
+        "filename_prefix": "GameArtStudio/game-art"
+      },
+      "_meta": {
+        "title": "Save game art"
+      }
+    }
+  }
+}
